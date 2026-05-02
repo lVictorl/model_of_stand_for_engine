@@ -9,6 +9,8 @@ from modbus_master_adapter import ModbusMasterAdapter
 from modbus_slave_adapter import ModbusSlaveAdapter
 from virtual_mcu import VirtualMCU
 from gui import MainWindow, ActuatorWindow
+from history_window import HistoryWindow
+from fault_injection import FaultInjectionDialog
 
 
 def on_connection_lost():
@@ -77,9 +79,8 @@ def main():
     root = MainWindow(controller, telemetry_queue, data_logger, history)
 
     # Окно актуаторов (передаём драйвер из виртуального MCU)
-    actuator_win = ActuatorWindow(
-        root, telemetry_queue, driver=mcu.actuator_driver)
-
+    actuator_win = ActuatorWindow(root, driver=mcu.actuator_driver)
+    root.set_actuator_window(actuator_win)   # передаём ссылку
     # Для возможности открытия истории и инжектора из меню
     root.history_window_class = HistoryWindow
     root.fault_injection_class = FaultInjectionDialog
