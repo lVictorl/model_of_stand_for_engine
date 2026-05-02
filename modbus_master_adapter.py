@@ -116,7 +116,7 @@ class ModbusMasterAdapter:
             "set_throttle": 6, "set_mode": 7,
             "inject_fault": 8, "clear_fault": 9
         }
-        regs = [0] * 32  # достаточно для всех полей
+        regs = [0] * 32               # под команду достаточно 32 регистров
         regs[0] = cmd_map.get(cmd.command_id, 0)
         regs[1] = cmd.mode.value if cmd.mode else 0
         # duration_sec
@@ -182,16 +182,16 @@ class ModbusMasterAdapter:
         return None
 
     def _try_read_telemetry(self, slave: int) -> Optional[MCUTelemetry]:
-        """Одна попытка чтения 25 регистров начиная с адреса 100."""
-        data = struct.pack('>HH', 100, 25)
+        """Одна попытка чтения 33 регистров начиная с адреса 100."""
+        data = struct.pack('>HH', 100, 33)        # 33 регистра
         frame = build_request_frame(slave, 0x03, data)
         self.req_queue.put(frame)
         try:
             response = self.resp_queue.get(timeout=self.response_timeout)
             _, func, payload = parse_response_frame(response)
             if func == 0x03 and len(payload) >= 1:
-                # первый байт — количество байт данных (50)
-                databytes = payload[1:1+50]
+                # первый байт — количество байт данных (66)
+                databytes = payload[1:1+66]
                 return self._parse_telemetry(databytes)
         except (queue.Empty, ValueError):
             pass
@@ -207,7 +207,7 @@ class ModbusMasterAdapter:
         return result
 
     def _parse_telemetry(self, data: bytes) -> MCUTelemetry:
-        """Разбирает 50 байт (25 регистров) в структуру MCUTelemetry."""
+        """Разбирает 66 байт (33 регистра) в структуру MCUTelemetry."""
         def u16(reg_addr):
             return (data[reg_addr*2] << 8) | data[reg_addr*2+1]
 
@@ -223,17 +223,17 @@ class ModbusMasterAdapter:
             resistor_temp=unpack_float32(data, 32),
             oil_level=unpack_float32(data, 36),
             fuel_level=unpack_float32(data, 40),
-            fault_mask=u16(22)  # регистр 22 (44-й байт)
+            fault_mask=u16(22)          # регистр 122
         )
-        state = BreakInState(u16(23))
-        mode = BreakInMode(u16(24))
-        throttle_pct = u16(25) / 10.0
-        dyno_mode = DynoMotorMode(u16(26))
-        dyno_val = unpack_float32(data, 27*2)  # адрес 27 -> смещение 54
-        engine_fan = bool(u16(29))
-        dyno_fan = bool(u16(30))
-        resistor_fan = bool(u16(31))
-        errors_mask = u16(32)
+        state = BreakInState(u16(23))         # регистр 123
+        mode = BreakInMode(u16(24))           # регистр 124
+        throttle_pct = u16(25) / 10.0         # регистр 125
+        dyno_mode = DynoMotorMode(u16(26))    # регистр 126
+        dyno_val = unpack_float32(data, 27*2)  # регистры 127-128
+        engine_fan = bool(u16(29))            # регистр 129
+        dyno_fan = bool(u16(30))              # регистр 130
+        resistor_fan = bool(u16(31))          # регистр 131
+        errors_mask = u16(32)                 # регистр 132
 
         errors = []
         if errors_mask & 0x01:

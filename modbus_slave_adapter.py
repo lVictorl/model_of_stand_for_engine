@@ -167,12 +167,11 @@ class ModbusSlaveAdapter:
         # Режим (BreakInMode)
         mode_val = u16(1)
         mode = BreakInMode(mode_val) if mode_val in [0, 1, 2] else None
-
         # Длительности (float32, занимают по 2 регистра)
-        duration = unpack_float32(data, 2*2)    # регистр 2 → байт 4
-        warmup = unpack_float32(data, 4*2)      # регистр 4 → байт 8
-        target_rpm = unpack_float32(data, 6*2)  # регистр 6 → байт 12
-        target_torque = unpack_float32(data, 8*2)  # регистр 8 → байт 16
+        duration = unpack_float32(data, 2*2)       # регистр 2 -> байт 4
+        warmup = unpack_float32(data, 4*2)         # регистр 4 -> байт 8
+        target_rpm = unpack_float32(data, 6*2)     # регистр 6 -> байт 12
+        target_torque = unpack_float32(data, 8*2)  # регистр 8 -> байт 16
 
         # Критические пределы (начиная с регистра 10)
         limits = CriticalLimits(
@@ -217,17 +216,16 @@ class ModbusSlaveAdapter:
     def _handle_read_holding_registers(self, data: bytes):
         """
         Разбирает запрос чтения регистров и отправляет ответ,
-        содержащий упакованную телеметрию.
-        Формат запроса: [стартовый адрес (2)] [кол-во (2)]
+        содержащий упакованную телеметрию (33 регистра с адреса 100).
         """
         if len(data) < 4:
             return
         start_addr = struct.unpack('>H', data[0:2])[0]
         quantity = struct.unpack('>H', data[2:4])[0]
 
-        # Мы поддерживаем чтение начиная с адреса 100, 25 регистров
-        if start_addr != 100 or quantity != 25:
-            return  # можно вернуть ошибку, но мы игнорируем
+        # Поддерживаем чтение начиная с адреса 100, 33 регистра
+        if start_addr != 100 or quantity != 33:
+            return         # можно вернуть ошибку, но мы игнорируем
 
         # Получаем массив значений регистров из текущей телеметрии
         reg_values = self._telemetry_to_registers()
@@ -244,19 +242,20 @@ class ModbusSlaveAdapter:
     def _telemetry_to_registers(self) -> list[int]:
         """
         Преобразует последнюю сохранённую телеметрию в список 16-битных
-        значений регистров (всего 25), готовых к вставке в ответ Modbus.
+        значений регистров (всего 33), готовых к вставке в ответ Modbus.
         Если телеметрия отсутствует, возвращает все нули.
         """
         with self._telem_lock:
             tele = self._current_telemetry
 
         if tele is None:
-            return [0] * 25
+            return [0] * 33
 
-        regs = [0] * 25
+        regs = [0] * 33
         s = tele.sensors
 
         # Упаковка float32 в два регистра каждая
+        # SensorData: 11 float -> 22 регистра (индексы 0..21)
         self._pack_float(regs, 0, s.timestamp)
         self._pack_float(regs, 2, s.engine_rpm)
         self._pack_float(regs, 4, s.torque)

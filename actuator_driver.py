@@ -157,21 +157,25 @@ class ActuatorDriver:
         # -----------------------------------------------------------------
         # Обработка каждого вентилятора: если команда изменилась, запускаем таймер;
         # по истечении задержки переключаем состояние.
-        for fan_name, fan_attr, timer_key in [
+        # Сопоставление: атрибут setpoints (команда) -> атрибут signals (выход)
+        fan_config = [
             ('engine_fan', 'engine_fan_on', 'engine'),
             ('dyno_motor_fan', 'dyno_motor_fan_on', 'dyno'),
             ('resistor_fan', 'resistor_fan_on', 'resistor')
-        ]:
-            commanded = getattr(sp, fan_attr)
+        ]
+        for setpoint_attr, signal_attr, timer_key in fan_config:
+            # чтение из ActuatorSetpoints
+            commanded = getattr(sp, setpoint_attr)
             # Текущее состояние выхода (то, что подаётся на вентилятор)
-            current_output = getattr(self.signals, fan_attr)
+            # чтение из ActuatorSignals
+            current_output = getattr(self.signals, signal_attr)
 
             if commanded != current_output:
                 # Команда сменилась – накапливаем время задержки
                 self._fan_timers[timer_key] += dt
                 if self._fan_timers[timer_key] >= self.fan_delay:
                     # Задержка истекла – применяем команду
-                    setattr(self.signals, fan_attr, commanded)
+                    setattr(self.signals, signal_attr, commanded)
                     self._fan_timers[timer_key] = 0.0
             else:
                 # Команда не менялась – сбрасываем таймер

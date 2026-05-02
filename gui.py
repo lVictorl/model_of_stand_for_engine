@@ -20,7 +20,7 @@
 
 Для графиков используется matplotlib с бэкендом TkAgg.
 """
-
+from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk, messagebox
 import matplotlib.pyplot as plt
@@ -520,6 +520,9 @@ class MainWindow(tk.Tk):
             for warn in tele.warnings:
                 self.event_log.append((ts, "ПРЕДУПРЕЖДЕНИЕ", warn))
 
+        if hasattr(self, 'actuator_window') and self.actuator_window and self.actuator_window.winfo_exists():
+            self.actuator_window.update_display(tele)
+
         # --- Логирование в CSV ---
         self.data_logger.log(tele)
 
@@ -596,6 +599,9 @@ class MainWindow(tk.Tk):
         except:
             pass
 
+    def set_actuator_window(self, aw: ActuatorWindow):
+        self.actuator_window = aw
+
 
 # ============================================================================
 # Окно актуаторов
@@ -603,11 +609,10 @@ class MainWindow(tk.Tk):
 class ActuatorWindow(tk.Toplevel):
     """Окно отображения состояния исполнительных механизмов."""
 
-    def __init__(self, parent, telemetry_queue: queue.Queue, driver=None):
+    def __init__(self, parent, driver=None):
         super().__init__(parent)
         self.title("Состояние актуаторов")
         self.geometry("400x300")
-        self.telemetry_queue = telemetry_queue
         self.driver = driver
 
         # Метки для каждого механизма
@@ -638,7 +643,38 @@ class ActuatorWindow(tk.Toplevel):
             self, text="Ток момента: 4.00 мА", font=("Arial", 10))
         self.current_label.pack(pady=5)
 
-        self.after(100, self._update_actuators)
+    def destroy(self):
+        # Сбросим ссылку в главном окне, если она есть
+        if hasattr(self.master, 'actuator_window'):
+            self.master.actuator_window = None
+        super().destroy()
+
+    def update_display(self, tele: MCUTelemetry):
+        """Обновление всех меток по данным телеметрии."""
+        fb = tele.actuator_feedback
+        if fb:
+            self.throttle_label.config(
+                text=f"Заслонка: {fb.throttle_actual:.1f}%")
+            if tele.dyno_mode == DynoMotorMode.SPIN:
+                self.dyno_label.config(
+                    text=f"ЭД: Прокрутка, {fb.dyno_speed_actual:.1f} об/мин")
+            else:
+                self.dyno_label.config(
+                    text=f"ЭД: Торможение, {fb.dyno_torque_actual:.1f} Н·м")
+            self.engine_fan_label.config(
+                text=f"Вент. ДВС: {'ВКЛ' if fb.engine_fan_actual else 'ВЫКЛ'}")
+            self.dyno_fan_label.config(
+                text=f"Вент. ЭД: {'ВКЛ' if fb.dyno_motor_fan_actual else 'ВЫКЛ'}")
+            self.resistor_fan_label.config(
+                text=f"Вент. резистора: {'ВКЛ' if fb.resistor_fan_actual else 'ВЫКЛ'}")
+
+        if self.driver:
+            sig = self.driver.signals
+            self.pwm_label.config(text=f"ШИМ: {sig.throttle_pwm_duty}/4095")
+            self.voltage_label.config(
+                text=f"Напр. скорости: {sig.dyno_speed_voltage:.2f} В")
+            self.current_label.config(
+                text=f"Ток момента: {sig.dyno_torque_current:.2f} мА")
 
     def _update_actuators(self):
         """Периодически обновляет информацию об актуаторах."""
